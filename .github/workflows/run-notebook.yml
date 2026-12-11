@@ -2,9 +2,9 @@ name: Run Notebook
 
 on:
   push:
-    branches: [main]
+    branches: [main,table2_replication]
   pull_request:
-    branches: [main]
+    branches: [main,table2_replication]
   workflow_dispatch:
 
 jobs:
