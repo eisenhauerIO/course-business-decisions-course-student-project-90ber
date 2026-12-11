@@ -207,12 +207,9 @@ def mmoulton(
         "nobs": N,
         "n_clusters": len(cluster_counts),
     }
-
-# Table 2 code
-def calc_table_2(data:pd.DataFrame):
-    """
-    filters through the data and prints out the summary of basic OLS
-    """
+def process_data(data:pd.DataFrame):
+    data.loc[data["avgverb"] > 100, "avgverb"] -= 100
+    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
     data.loc[data["avgmath"] > 100, "avgverb"] -= 100
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
@@ -223,6 +220,13 @@ def calc_table_2(data:pd.DataFrame):
     data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
     df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
     df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
+    return df
+# Table 2 code
+def calc_table_2(data:pd.DataFrame):
+    """
+    filters through the data and prints out the summary of basic OLS
+    """
+    df=process_data(data)
     print(data["avgmath"].sum())
     print(data["avgverb"].sum())
     print(df.describe())
@@ -233,3 +237,10 @@ def calc_table_2(data:pd.DataFrame):
     print(mmoulton(df,"avgmath",["classize"],clu_col="schlcode"))
     print(mmoulton(df,"avgmath",["classize","tipuach"],clu_col="schlcode"))
     print(mmoulton(df,"avgmath",["classize","tipuach","c_size"],clu_col="schlcode"))
+
+def calc_table3(data:pd.DataFrame):
+    df=process_data(data)
+    df=df[df["avgverb"].notna]
+    disc = df[((df["c_size"]>=36) & (df["c_size"]<=45))| ((df["c_size"]>=76) & (df["c_size"]>=116) & (df["c_size"]<=125))]
+    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+
