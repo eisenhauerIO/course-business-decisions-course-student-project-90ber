@@ -1,12 +1,12 @@
 """Auxiliary functions for the creation of tables in the main notebook."""
 
 import pandas as pd
-#import statsmodels as sm
-#import statsmodels.regression.linear_model
-#import numpy as np
-#from linearmodels.iv import IV2SLS
+# import statsmodels as sm
+# import statsmodels.regression.linear_model
+# import numpy as np
+# from linearmodels.iv import IV2SLS
 
-#AI Agent's translation of the stata code
+# AI Agent's translation of the stata code
 """def mmoulton(
     df: pd.DataFrame,
     depvar: str,
@@ -178,20 +178,19 @@ import pandas as pd
     return results
 
 """
-#Table 2 code
+# Table 2 code
 data = pd.read_stata("data/final5.dta")
 print(data.columns)
-data.loc[data["avgverb"]>100,"avgverb"]-=100
-data.loc[data["avgmath"]>100,"avgverb"]-=100
-func1=data.loc[:,"c_size"]/(((data.loc[:,"c_size"]-1)/40).astype(int)+1)
-func2=data["cohsize"]/((data["cohsize"]/40).astype(int)+1)
-data.loc[data["verbsize"]==0,"avgverb"]=pd.NA
-data.loc[data["verbsize"]==0,"passverb"]=pd.NA
-data.loc[data["mathsize"]==0,"avgmath"]=pd.NA
-data.loc[data["mathsize"]==0,"passmath"]=pd.NA
-df=data[(data["classize"]>1)&(data["classize"]<45)&(data["c_size"]>5)]
-df = df[(df["c_leom"]==1)&(df["c_pik"]<3)]
+data.loc[data["avgverb"] > 100, "avgverb"] -= 100
+data.loc[data["avgmath"] > 100, "avgverb"] -= 100
+func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
+data.loc[data["verbsize"] == 0, "avgverb"] = pd.NA
+data.loc[data["verbsize"] == 0, "passverb"] = pd.NA
+data.loc[data["mathsize"] == 0, "avgmath"] = pd.NA
+data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
+df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
+df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
 print(data["avgmath"].sum())
 print(data["avgverb"].sum())
 print(df.describe())
-
