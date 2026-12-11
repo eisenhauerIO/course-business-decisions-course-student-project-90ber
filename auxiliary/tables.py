@@ -1,284 +1,261 @@
 """Auxiliary functions for the creation of tables in the main notebook."""
 
+# import statsmodels as sm
+# import statsmodels.regression.linear_model
+# import numpy as np
+# from linearmodels.iv import IV2SLS
+# AI Agent's translation of the stata code
+import numpy as np
 import pandas as pd
-import statsmodels as sm
-import statsmodels.regression.linear_model
+import statsmodels.api as sm
+from linearmodels.iv import IV2SLS
 
 
-def color_pvalues(value):
+def mmoulton_in_progress(df, y, X, cluster, is_2sls):
+    # TODO:Rewrite mmoulton in your own words
+    if not is_2sls:
+        # Step 0, here we run OLS like normal
+        allcols = np.append(X, [y, cluster])
+        data = df.loc[:, allcols]
+        data = data.dropna()
+        num = len(data)
+        covariates1 = data[X]
+        outcome = data[y]
+        covariates2 = sm.add_constant(data[X])
+        results = sm.OLS(outcome, covariates2).fit()
+        est_parm = results.params  # the coefficients
+        resid = results.resid  # residuals
+        covs = results.cov_params()
+        num_vars = len(X) + 1  # this one is the intercept term
+        var_res = np.sum(resid**2) / (num - num_vars)
+        # Step 1, getting the multiplier,
+        group_num = data.groupby(cluster).size()  # gets the size of each cluster
+        n_bar = group_num.mean()
+        var_n = group_num.var()
+        tao = 1 + (var_n / n_bar + n_bar - 1)  # The multiplier
+
+        # Step 2, ICC
+
+        s = resid.groupby(data[cluster]).sum()
+
+
+def _compute_icc(
+    values: np.ndarray, clusters: np.ndarray, denom_pairs: float, variance: float
+) -> float:
     """
-    Color pvalues in output tables.
+    Replicates Stata's pairwise double-sum shortcut for Intraclass Correlation (Moulton 1986, Eq. 1).
     """
+    df_tmp = pd.DataFrame({"val": values, "clu": clusters})
 
-    if value < 0.01:
-        color = "darkorange"
-    elif value < 0.05:
-        color = "red"
-    elif value < 0.1:
-        color = "magenta"
-    else:
-        color = "black"
+    # Sum within each cluster: sum_j
+    cluster_sums = df_tmp.groupby("clu")["val"].transform("sum").to_numpy()
 
-    return "color: %s" % color
+    # Pairwise product within cluster (i != j): val_i * (sum_j - val_i)
+    pairwise_prod = values * (cluster_sums - values)
+
+    num = np.sum(pairwise_prod)
+    return num / (variance * denom_pairs)
 
 
-def estimate_RDD_multiple_outcomes(data, outcomes, regressors):
-    """Regression analysis with standard errors clustered on GPA, on probation cutoff for
-    multiple outcomes contained in ONE dataframe.
-
-    Args:
-    ------
-    data(pd.DataFrame): Dataset containing all data (must contain 'clustervar',
-    'gpalscutoff', & 'const')
-    outcomes(list): List of all outcomes (must correspond to column names in dataset)
-    regressors(list): List of all regressors (must correspond to column names in dataset)
-
-    Returns:
-    ---------
-    table(pd.DataFrame): Dataframe containing the coefficient, pvalue and standard error
-    for the dummy 'GPA below cutoff' and the constant.
+def mmoulton(
+    df: pd.DataFrame,
+    y_col: str,
+    x_cols: list[str],
+    clu_col: str,
+    endog_cols: list[str] | None = None,
+    inst_cols: list[str] | None = None,
+):
     """
-    table = pd.DataFrame(
-        {
-            "GPA below cutoff (1)": [],
-            "P-Value (1)": [],
-            "Std.err (1)": [],
-            "Intercept (0)": [],
-            "P-Value (0)": [],
-            "Std.err (0)": [],
-            "Observations": [],
-        }
-    )
+    Python translation of Simone Schaner's mmoulton.ado (Moulton 1986/1990 cluster-adjusted SEs).
 
-    table["outcomes"] = outcomes
-    table = table.set_index("outcomes")
-
-    for outcome in outcomes:
-        data = data.dropna(subset=[outcome])
-        model = sm.regression.linear_model.OLS(
-            data[outcome], data[regressors], hasconst=True
-        )
-        result = model.fit(cov_type="cluster", cov_kwds={"groups": data["clustervar"]})
-        outputs = [
-            result.params["gpalscutoff"],
-            result.pvalues["gpalscutoff"],
-            result.bse["gpalscutoff"],
-            result.params["const"],
-            result.pvalues["const"],
-            result.bse["const"],
-            len(data[outcome]),
-        ]
-        table.loc[outcome] = outputs
-
-    table = table.round(3)
-
-    return table
-
-
-def estimate_RDD_multiple_datasets(dictionary, keys, outcome, regressors):
-    """Regression analysis for ONE outcome with standard errors on GPA and with dictionary
-    of MANY dataframes as input.
-
-    Args:
-    ------
-    dictionary(pd.dict): Dictionary containing datasets ( datasets must contain
-    'clustervar', 'gpalscutoff', & 'const')
-    outcome(string): Name of outcome variable (must correspond to column name in datasets)
-    regressors(list): List of all regressors(must correspond to column names in datasets)
-
-    Returns:
+    Parameters
     ----------
-    table(pd.DataFrame): Dataframe containing the coefficient, pvalue and standard error
-    for the dummy 'GPA below cutoff' and the constant.
+    df : pd.DataFrame
+    y_col : str
+        Dependent variable name.
+    x_cols : list[str]
+        Exogenous regressors (do NOT include constant; it is added automatically at the end to match Stata).
+    clu_col : str
+        Cluster identifier column.
+    endog_cols : list[str], optional
+        Endogenous regressors (for 2SLS).
+    inst_cols : list[str], optional
+        Excluded instruments (for 2SLS).
     """
-    table = pd.DataFrame(
-        {
-            "GPA below cutoff (1)": [],
-            "P-Value (1)": [],
-            "Std.err (1)": [],
-            "Intercept (0)": [],
-            "P-Value (0)": [],
-            "Std.err (0)": [],
-            "Observations": [],
-        }
-    )
+    is_2sls = bool(endog_cols and inst_cols)
+    all_cols = [y_col, clu_col] + x_cols + (endog_cols or []) + (inst_cols or [])
 
-    table["groups"] = keys
-    table = table.set_index("groups")
+    # Drop missing values (equivalent to marksample touse & keep if touse)
+    data = df[all_cols].dropna().copy()
+    N = len(data)
+    clusters = data[clu_col].to_numpy()
 
-    for key in keys:
-        data = dictionary[key]
-        data = data.dropna(subset=[outcome])
-        model = sm.regression.linear_model.OLS(
-            data[outcome], data[regressors], hasconst=True
+    # ---------------------------------------------------------
+    # STEP 0: Baseline OLS or 2SLS Regression
+    # ---------------------------------------------------------
+    if not is_2sls:
+        # Put intercept LAST in X matrix to match Stata's e(b) and e(V) column ordering
+        X = data[x_cols].copy()
+        X["_cons"] = 1.0
+        y = data[y_col]
+
+        model = sm.OLS(y, X).fit()
+        params = model.params.copy()
+        cov_mat = model.cov_params().to_numpy().copy()
+        res = model.resid.to_numpy()
+        kr = len(x_cols) + 1  # df_m + 1
+
+        # Regressor matrix used for partialling out in Step 3
+        X_step3 = data[x_cols].copy()
+
+    else:
+        # 2SLS via linearmodels (unadjusted homoskedastic covariance to match Stata ivreg)
+        exog_df = data[x_cols].copy()
+        exog_df["_cons"] = 1.0
+
+        iv_mod = IV2SLS(
+            dependent=data[y_col],
+            exog=exog_df,
+            endog=data[endog_cols],
+            instruments=data[inst_cols],
+        ).fit(cov_type="unadjusted", debiased=True)
+
+        # Reorder params and cov matrix to match Stata: [endog..., exog..., _cons]
+        ordered_names = endog_cols + x_cols + ["_cons"]
+        params = iv_mod.params.loc[ordered_names]
+        cov_mat = iv_mod.cov.loc[ordered_names, ordered_names].to_numpy().copy()
+        res = iv_mod.resids.to_numpy()
+        kr = len(ordered_names)
+
+        # First-stage predicted values for endogenous variables (Step 3 setup in Stata)
+        Z = pd.concat([data[x_cols], data[inst_cols]], axis=1)
+        Z["_cons"] = 1.0
+        fitted_endog = {}
+        for col in endog_cols:
+            fs_mod = sm.OLS(data[col], Z).fit()
+            fitted_endog[col] = fs_mod.fittedvalues
+
+        X_step3 = pd.concat(
+            [pd.DataFrame(fitted_endog, index=data.index), data[x_cols]], axis=1
         )
-        result = model.fit(cov_type="cluster", cov_kwds={"groups": data["clustervar"]})
-        outputs = [
-            result.params["gpalscutoff"],
-            result.pvalues["gpalscutoff"],
-            result.bse["gpalscutoff"],
-            result.params["const"],
-            result.pvalues["const"],
-            result.bse["const"],
-            len(data[outcome]),
-        ]
-        table.loc[key] = outputs
 
-    table = table.round(3)
-    return table
+    # Residual variance s^2 = sum(res^2) / (N - kr)
+    var_v = np.sum(res**2) / (N - kr)
 
+    # ---------------------------------------------------------
+    # STEP 1: Cluster Size Summary Stats (mbar, varm, denom)
+    # ---------------------------------------------------------
+    cluster_counts = data.groupby(clu_col).size().to_numpy()
+    mbar = np.mean(cluster_counts)
+    varm = np.var(cluster_counts, ddof=1)  # ddof=1 matches Stata r(Var)
+    denom_pairs = np.sum(cluster_counts * (cluster_counts - 1))
 
-def create_table1(data):
-    """
-    Creates Table 1.
-    """
-    variables = data[
-        [
-            "hsgrade_pct",
-            "totcredits_year1",
-            "age_at_entry",
-            "male",
-            "english",
-            "bpl_north_america",
-            "loc_campus1",
-            "loc_campus2",
-            "loc_campus3",
-            "dist_from_cut",
-            "probation_year1",
-            "probation_ever",
-            "left_school",
-            "nextGPA",
-            "suspended_ever",
-            "gradin4",
-            "gradin5",
-            "gradin6",
-        ]
-    ]
+    # Moulton cluster size multiplier: (Var(m)/mbar + mbar - 1)
+    size_factor = (varm / mbar) + mbar - 1.0
 
-    table1 = pd.DataFrame()
-    table1["Mean"] = variables.mean()
-    table1["Standard Deviation"] = variables.std()
-    table1 = table1.astype(float).round(2)
-    table1["Description"] = [
-        "High School Grade Percentile",
-        "Credits attempted first year",
-        "Age at entry",
-        "Male",
-        "English is first language",
-        "Born in North America",
-        "At Campus 1",
-        "At Campus 2",
-        "At Campus 3",
-        "Distance from cutoff in first year",
-        "On probation after first year",
-        " Ever on acad. probation",
-        "Left Uni after 1st evaluation",
-        "Distance from cutoff at next evaluation",
-        "Ever suspended",
-        "Graduated by year  4",
-        "Graduated by year  5",
-        "Graduated by year  6",
-    ]
+    # ---------------------------------------------------------
+    # STEP 2: ICC of Residuals (rho_e)
+    # ---------------------------------------------------------
+    rho_e = _compute_icc(res, clusters, denom_pairs, var_v)
 
-    table1["Type"] = ["Characteristics"] * 9 + ["Outcomes"] * 9
+    # ---------------------------------------------------------
+    # STEP 3: ICC of Partialled-Out Regressors (rho_x) & Adjustment
+    # ---------------------------------------------------------
+    slope_cols = list(X_step3.columns)
+    moulton_factors = {}
+    rho_x_dict = {}
 
-    return table1
+    for idx, target_col in enumerate(slope_cols):
+        other_cols = [c for c in slope_cols if c != target_col]
+        X_other = X_step3[other_cols].copy()
+        X_other["_cons"] = 1.0
 
+        # Partial out other X variables
+        aux_mod = sm.OLS(X_step3[target_col], X_other).fit()
+        res_x = aux_mod.resid.to_numpy()
 
-def create_table6(dictionary, keys, regressors):
-    """
-    Creates Table 6.
-    """
-    table6 = pd.concat(
-        [
-            estimate_RDD_multiple_datasets(
-                dictionary=dictionary,
-                keys=keys,
-                outcome="gradin4",
-                regressors=regressors,
-            ),
-            estimate_RDD_multiple_datasets(
-                dictionary=dictionary,
-                keys=keys,
-                outcome="gradin5",
-                regressors=regressors,
-            ),
-            estimate_RDD_multiple_datasets(
-                dictionary=dictionary,
-                keys=keys,
-                outcome="gradin6",
-                regressors=regressors,
-            ),
-        ],
-        axis=1,
+        # Matches Stata line: local var_v`i' = r(sum) / (r(N) - `kr' - 1)
+        var_vx = np.sum(res_x**2) / (N - kr - 1)
+
+        rho_x = _compute_icc(res_x, clusters, denom_pairs, var_vx)
+        m_factor = np.sqrt(1.0 + size_factor * rho_e * rho_x)
+
+        rho_x_dict[target_col] = rho_x
+        moulton_factors[target_col] = m_factor
+
+        # Update diagonal of variance-covariance matrix
+        cov_mat[idx, idx] *= m_factor**2
+
+    # Constant term adjustment (rho_x = 1 for intercept, stored in final slot kr - 1)
+    m_factor_cons = np.sqrt(1.0 + size_factor * rho_e * 1.0)
+    moulton_factors["_cons"] = m_factor_cons
+    cov_mat[kr - 1, kr - 1] *= m_factor_cons**2
+
+    # Build summary output table
+    adjusted_se = np.sqrt(np.diag(cov_mat))
+    summary_df = pd.DataFrame(
+        {
+            "Coef.": params.values,
+            "Moulton SE": adjusted_se,
+            "t / z": params.values / adjusted_se,
+            "Moulton Factor": [moulton_factors[c] for c in params.index],
+            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
+        },
+        index=params.index,
     )
-    table6.columns = pd.MultiIndex.from_product(
-        [
-            [
-                "Graduated after 4 years",
-                "Graduated after 5 years",
-                "Graduated after 6 years",
-            ],
-            [
-                "GPA below cutoff (1)",
-                "P-Value (1)",
-                "Std.err (1)",
-                "Intercept (0)",
-                "P-Value (0)",
-                "Std.err (0)",
-                "Observations",
-            ],
-        ]
-    )
-    return table6
+
+    return {
+        "summary": summary_df,
+        "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
+        "rho_e": rho_e,
+        "nobs": N,
+        "n_clusters": len(cluster_counts),
+    }
 
 
-def describe_covariates_at_cutoff(data, bandwidth):
+def process_data(data: pd.DataFrame):
+    data.loc[data["avgverb"] > 100, "avgverb"] -= 100
+    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
+    data.loc[data["avgverb"] > 100, "avgverb"] -= 100
+    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
+    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+    func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
+    data.loc[data["verbsize"] == 0, "avgverb"] = pd.NA
+    data.loc[data["verbsize"] == 0, "passverb"] = pd.NA
+    data.loc[data["mathsize"] == 0, "avgmath"] = pd.NA
+    data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
+    df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
+    df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
+    return df
+
+
+# Table 2 code
+def calc_table_2(data: pd.DataFrame):
     """
-    Summary table used for validity checks.
+    filters through the data and prints out the summary of basic OLS
     """
-    variables = [
-        "hsgrade_pct",
-        "totcredits_year1",
-        "age_at_entry",
-        "male",
-        "english",
-        "bpl_north_america",
-        "loc_campus1",
-        "loc_campus2",
-        "loc_campus3",
-    ]
-
-    treat = pd.DataFrame()
-    untreat = pd.DataFrame()
-
-    sample = data[abs(data["dist_from_cut"]) < bandwidth]
-    sample_treat = sample[sample["dist_from_cut"] < 0]
-    sample_untreat = sample[sample["dist_from_cut"] >= 0]
-
-    # treated sample.
-    treat["Mean"] = sample_treat[variables].mean()
-    treat["Std."] = sample_treat[variables].std()
-    # untreated sample.
-    untreat["Mean"] = sample_untreat[variables].mean()
-    untreat["Std."] = sample_untreat[variables].std()
-
-    table = pd.concat([treat, untreat], axis=1)
-    table.columns = pd.MultiIndex.from_product(
-        [["Below cutoff", "Above cutoff"], ["Mean", "Std."]]
+    df = process_data(data)
+    print(data["avgmath"].sum())
+    print(data["avgverb"].sum())
+    print(df.describe())
+    print("TABLE RESULT SUMMARY")
+    print(mmoulton(df, "avgverb", ["classize"], clu_col="schlcode"))
+    print(mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode"))
+    print(
+        mmoulton(df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode")
     )
-    table = table.astype(float).round(2)
+    print(mmoulton(df, "avgmath", ["classize"], clu_col="schlcode"))
+    print(mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode"))
+    print(
+        mmoulton(df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    )
 
-    table["Description"] = [
-        "High School Grade Percentile",
-        "Credits attempted first year",
-        "Age at entry",
-        "Male",
-        "English is first language",
-        "Born in North America",
-        "At Campus 1",
-        "At Campus 2",
-        "At Campus 3",
+
+def calc_table3(data: pd.DataFrame):
+    df = process_data(data)
+    df = df[df["avgverb"].notna]
+    disc = df[
+        ((df["c_size"] >= 36) & (df["c_size"] <= 45))
+        | ((df["c_size"] >= 76) & (df["c_size"] >= 116) & (df["c_size"] <= 125))
     ]
-
-    return table
+    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
