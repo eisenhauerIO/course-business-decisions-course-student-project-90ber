@@ -11,38 +11,37 @@ import statsmodels.api as sm
 from linearmodels.iv import IV2SLS
 
 
-def mmoulton_in_progress(df,y,X,cluster, is_2sls):
-    #TODO:Rewrite mmoulton in your own words
+def mmoulton_in_progress(df, y, X, cluster, is_2sls):
+    # TODO:Rewrite mmoulton in your own words
     if not is_2sls:
-
-        #Step 0, here we run OLS like normal
-        allcols = np.append(X,[y,cluster])
-        data=df.loc[:,allcols]
+        # Step 0, here we run OLS like normal
+        allcols = np.append(X, [y, cluster])
+        data = df.loc[:, allcols]
         data = data.dropna()
-        num=len(data)
+        num = len(data)
         covariates1 = data[X]
         outcome = data[y]
         covariates2 = sm.add_constant(data[X])
-        results = sm.OLS(outcome,covariates2).fit()
-        est_parm = results.params #the coefficients
-        resid = results.resid #residuals
+        results = sm.OLS(outcome, covariates2).fit()
+        est_parm = results.params  # the coefficients
+        resid = results.resid  # residuals
         covs = results.cov_params()
-        num_vars = len(X)+1 #this one is the intercept term
-        var_res = np.sum(resid**2)/(num-num_vars)
-        #Step 1, getting the multiplier,
-        group_num = data.groupby(cluster).size() #gets the size of each cluster
+        num_vars = len(X) + 1  # this one is the intercept term
+        var_res = np.sum(resid**2) / (num - num_vars)
+        # Step 1, getting the multiplier,
+        group_num = data.groupby(cluster).size()  # gets the size of each cluster
         n_bar = group_num.mean()
-        var_n=group_num.var()
-        tao=1+(var_n/n_bar+n_bar-1) #The multiplier
+        var_n = group_num.var()
+        tao = 1 + (var_n / n_bar + n_bar - 1)  # The multiplier
 
-        #Step 2, ICC
+        # Step 2, ICC
 
-        s= resid.groupby(data[cluster]).sum()
-
-
+        s = resid.groupby(data[cluster]).sum()
 
 
-def _compute_icc(values: np.ndarray, clusters: np.ndarray, denom_pairs: float, variance: float) -> float:
+def _compute_icc(
+    values: np.ndarray, clusters: np.ndarray, denom_pairs: float, variance: float
+) -> float:
     """
     Replicates Stata's pairwise double-sum shortcut for Intraclass Correlation (Moulton 1986, Eq. 1).
     """
@@ -68,7 +67,7 @@ def mmoulton(
 ):
     """
     Python translation of Simone Schaner's mmoulton.ado (Moulton 1986/1990 cluster-adjusted SEs).
-    
+
     Parameters
     ----------
     df : pd.DataFrame
@@ -118,7 +117,7 @@ def mmoulton(
             dependent=data[y_col],
             exog=exog_df,
             endog=data[endog_cols],
-            instruments=data[inst_cols]
+            instruments=data[inst_cols],
         ).fit(cov_type="unadjusted", debiased=True)
 
         # Reorder params and cov matrix to match Stata: [endog..., exog..., _cons]
@@ -136,10 +135,12 @@ def mmoulton(
             fs_mod = sm.OLS(data[col], Z).fit()
             fitted_endog[col] = fs_mod.fittedvalues
 
-        X_step3 = pd.concat([pd.DataFrame(fitted_endog, index=data.index), data[x_cols]], axis=1)
+        X_step3 = pd.concat(
+            [pd.DataFrame(fitted_endog, index=data.index), data[x_cols]], axis=1
+        )
 
     # Residual variance s^2 = sum(res^2) / (N - kr)
-    var_v = np.sum(res ** 2) / (N - kr)
+    var_v = np.sum(res**2) / (N - kr)
 
     # ---------------------------------------------------------
     # STEP 1: Cluster Size Summary Stats (mbar, varm, denom)
@@ -174,7 +175,7 @@ def mmoulton(
         res_x = aux_mod.resid.to_numpy()
 
         # Matches Stata line: local var_v`i' = r(sum) / (r(N) - `kr' - 1)
-        var_vx = np.sum(res_x ** 2) / (N - kr - 1)
+        var_vx = np.sum(res_x**2) / (N - kr - 1)
 
         rho_x = _compute_icc(res_x, clusters, denom_pairs, var_vx)
         m_factor = np.sqrt(1.0 + size_factor * rho_e * rho_x)
@@ -183,22 +184,25 @@ def mmoulton(
         moulton_factors[target_col] = m_factor
 
         # Update diagonal of variance-covariance matrix
-        cov_mat[idx, idx] *= (m_factor ** 2)
+        cov_mat[idx, idx] *= m_factor**2
 
     # Constant term adjustment (rho_x = 1 for intercept, stored in final slot kr - 1)
     m_factor_cons = np.sqrt(1.0 + size_factor * rho_e * 1.0)
     moulton_factors["_cons"] = m_factor_cons
-    cov_mat[kr - 1, kr - 1] *= (m_factor_cons ** 2)
+    cov_mat[kr - 1, kr - 1] *= m_factor_cons**2
 
     # Build summary output table
     adjusted_se = np.sqrt(np.diag(cov_mat))
-    summary_df = pd.DataFrame({
-        "Coef.": params.values,
-        "Moulton SE": adjusted_se,
-        "t / z": params.values / adjusted_se,
-        "Moulton Factor": [moulton_factors[c] for c in params.index],
-        "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
-    }, index=params.index)
+    summary_df = pd.DataFrame(
+        {
+            "Coef.": params.values,
+            "Moulton SE": adjusted_se,
+            "t / z": params.values / adjusted_se,
+            "Moulton Factor": [moulton_factors[c] for c in params.index],
+            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
+        },
+        index=params.index,
+    )
 
     return {
         "summary": summary_df,
@@ -207,7 +211,9 @@ def mmoulton(
         "nobs": N,
         "n_clusters": len(cluster_counts),
     }
-def process_data(data:pd.DataFrame):
+
+
+def process_data(data: pd.DataFrame):
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
     data.loc[data["avgmath"] > 100, "avgverb"] -= 100
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
@@ -221,26 +227,35 @@ def process_data(data:pd.DataFrame):
     df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
     df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
     return df
+
+
 # Table 2 code
-def calc_table_2(data:pd.DataFrame):
+def calc_table_2(data: pd.DataFrame):
     """
     filters through the data and prints out the summary of basic OLS
     """
-    df=process_data(data)
+    df = process_data(data)
     print(data["avgmath"].sum())
     print(data["avgverb"].sum())
     print(df.describe())
     print("TABLE RESULT SUMMARY")
-    print(mmoulton(df,"avgverb",["classize"],clu_col="schlcode"))
-    print(mmoulton(df,"avgverb",["classize","tipuach"],clu_col="schlcode"))
-    print(mmoulton(df,"avgverb",["classize","tipuach","c_size"],clu_col="schlcode"))
-    print(mmoulton(df,"avgmath",["classize"],clu_col="schlcode"))
-    print(mmoulton(df,"avgmath",["classize","tipuach"],clu_col="schlcode"))
-    print(mmoulton(df,"avgmath",["classize","tipuach","c_size"],clu_col="schlcode"))
+    print(mmoulton(df, "avgverb", ["classize"], clu_col="schlcode"))
+    print(mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode"))
+    print(
+        mmoulton(df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    )
+    print(mmoulton(df, "avgmath", ["classize"], clu_col="schlcode"))
+    print(mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode"))
+    print(
+        mmoulton(df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    )
 
-def calc_table3(data:pd.DataFrame):
-    df=process_data(data)
-    df=df[df["avgverb"].notna]
-    disc = df[((df["c_size"]>=36) & (df["c_size"]<=45))| ((df["c_size"]>=76) & (df["c_size"]>=116) & (df["c_size"]<=125))]
+
+def calc_table3(data: pd.DataFrame):
+    df = process_data(data)
+    df = df[df["avgverb"].notna]
+    disc = df[
+        ((df["c_size"] >= 36) & (df["c_size"] <= 45))
+        | ((df["c_size"] >= 76) & (df["c_size"] >= 116) & (df["c_size"] <= 125))
+    ]
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
-
