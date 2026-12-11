@@ -1,15 +1,13 @@
 """Auxiliary functions for the creation of tables in the main notebook."""
 
 import pandas as pd
-import statsmodels as sm
-import statsmodels.regression.linear_model
-
-import numpy as np
-import statsmodels.api as sm
-from linearmodels.iv import IV2SLS
+#import statsmodels as sm
+#import statsmodels.regression.linear_model
+#import numpy as np
+#from linearmodels.iv import IV2SLS
 
 #AI Agent's translation of the stata code
-def mmoulton(
+"""def mmoulton(
     df: pd.DataFrame,
     depvar: str,
     exog_vars: list[str],
@@ -18,10 +16,10 @@ def mmoulton(
     inst_vars: list[str] | None = None,
     weights: str | None = None,
 ) -> pd.DataFrame:
-    """Computes OLS or 2SLS regression with Moulton (1986) clustered standard errors.
+    Computes OLS or 2SLS regression with Moulton (1986) clustered standard errors.
 
     Direct translation of Simone Schaner's mmoulton.ado.
-    """
+    
     is_2sls = endog_vars is not None and len(endog_vars) > 0
     endog_vars = endog_vars or []
     inst_vars = inst_vars or []
@@ -179,7 +177,7 @@ def mmoulton(
 
     return results
 
-
+"""
 #Table 2 code
 data = pd.read_stata("data/final5.dta")
 print(data.columns)
