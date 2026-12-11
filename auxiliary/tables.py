@@ -1,16 +1,15 @@
 """Auxiliary functions for the creation of tables in the main notebook."""
 
-import pandas as pd
 # import statsmodels as sm
 # import statsmodels.regression.linear_model
 # import numpy as np
 # from linearmodels.iv import IV2SLS
-
 # AI Agent's translation of the stata code
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from linearmodels.iv import IV2SLS
+
 
 def mmoulton_in_progress(df,y,X,cluster, is_2sls):
     #TODO:Rewrite mmoulton in your own words
@@ -48,13 +47,13 @@ def _compute_icc(values: np.ndarray, clusters: np.ndarray, denom_pairs: float, v
     Replicates Stata's pairwise double-sum shortcut for Intraclass Correlation (Moulton 1986, Eq. 1).
     """
     df_tmp = pd.DataFrame({"val": values, "clu": clusters})
-    
+
     # Sum within each cluster: sum_j
     cluster_sums = df_tmp.groupby("clu")["val"].transform("sum").to_numpy()
-    
+
     # Pairwise product within cluster (i != j): val_i * (sum_j - val_i)
     pairwise_prod = values * (cluster_sums - values)
-    
+
     num = np.sum(pairwise_prod)
     return num / (variance * denom_pairs)
 
@@ -86,7 +85,7 @@ def mmoulton(
     """
     is_2sls = bool(endog_cols and inst_cols)
     all_cols = [y_col, clu_col] + x_cols + (endog_cols or []) + (inst_cols or [])
-    
+
     # Drop missing values (equivalent to marksample touse & keep if touse)
     data = df[all_cols].dropna().copy()
     N = len(data)
@@ -100,35 +99,35 @@ def mmoulton(
         X = data[x_cols].copy()
         X["_cons"] = 1.0
         y = data[y_col]
-        
+
         model = sm.OLS(y, X).fit()
         params = model.params.copy()
         cov_mat = model.cov_params().to_numpy().copy()
         res = model.resid.to_numpy()
         kr = len(x_cols) + 1  # df_m + 1
-        
+
         # Regressor matrix used for partialling out in Step 3
         X_step3 = data[x_cols].copy()
-        
+
     else:
         # 2SLS via linearmodels (unadjusted homoskedastic covariance to match Stata ivreg)
         exog_df = data[x_cols].copy()
         exog_df["_cons"] = 1.0
-        
+
         iv_mod = IV2SLS(
             dependent=data[y_col],
             exog=exog_df,
             endog=data[endog_cols],
             instruments=data[inst_cols]
         ).fit(cov_type="unadjusted", debiased=True)
-        
+
         # Reorder params and cov matrix to match Stata: [endog..., exog..., _cons]
         ordered_names = endog_cols + x_cols + ["_cons"]
         params = iv_mod.params.loc[ordered_names]
         cov_mat = iv_mod.cov.loc[ordered_names, ordered_names].to_numpy().copy()
         res = iv_mod.resids.to_numpy()
         kr = len(ordered_names)
-        
+
         # First-stage predicted values for endogenous variables (Step 3 setup in Stata)
         Z = pd.concat([data[x_cols], data[inst_cols]], axis=1)
         Z["_cons"] = 1.0
@@ -136,7 +135,7 @@ def mmoulton(
         for col in endog_cols:
             fs_mod = sm.OLS(data[col], Z).fit()
             fitted_endog[col] = fs_mod.fittedvalues
-            
+
         X_step3 = pd.concat([pd.DataFrame(fitted_endog, index=data.index), data[x_cols]], axis=1)
 
     # Residual variance s^2 = sum(res^2) / (N - kr)
@@ -169,20 +168,20 @@ def mmoulton(
         other_cols = [c for c in slope_cols if c != target_col]
         X_other = X_step3[other_cols].copy()
         X_other["_cons"] = 1.0
-        
+
         # Partial out other X variables
         aux_mod = sm.OLS(X_step3[target_col], X_other).fit()
         res_x = aux_mod.resid.to_numpy()
-        
+
         # Matches Stata line: local var_v`i' = r(sum) / (r(N) - `kr' - 1)
         var_vx = np.sum(res_x ** 2) / (N - kr - 1)
-        
+
         rho_x = _compute_icc(res_x, clusters, denom_pairs, var_vx)
         m_factor = np.sqrt(1.0 + size_factor * rho_e * rho_x)
-        
+
         rho_x_dict[target_col] = rho_x
         moulton_factors[target_col] = m_factor
-        
+
         # Update diagonal of variance-covariance matrix
         cov_mat[idx, idx] *= (m_factor ** 2)
 

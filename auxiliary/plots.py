@@ -3,15 +3,14 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
-
-data = pd.read_stata("data/final5.dta")
-func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
-func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
-print(data.columns)
-#data = data.dropna()
-sns.lineplot(data,x="c_size",y="classize")
-sns.lineplot(data,x="c_size",y=func1)
-plt.show()
+def rule_plot(data:pd.DataFrame)
+    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+    func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
+    print(data.columns)
+    #data = data.dropna()
+    sns.lineplot(data,x="c_size",y="classize")
+    sns.lineplot(data,x="c_size",y=func1)
+    plt.show()
 
 #Predicted vs average
 data.loc[data["avgverb"] > 100, "avgverb"] -= 100
