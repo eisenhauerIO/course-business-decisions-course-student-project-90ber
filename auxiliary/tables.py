@@ -253,9 +253,91 @@ def calc_table_2(data: pd.DataFrame):
 
 def calc_table3(data: pd.DataFrame):
     df = process_data(data)
-    df = df[df["avgverb"].notna]
+    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+    df["func1"] = func1
+    df = df[df["avgverb"].notna()]
     disc = df[
         ((df["c_size"] >= 36) & (df["c_size"] <= 45))
-        | ((df["c_size"] >= 76) & (df["c_size"] >= 116) & (df["c_size"] <= 125))
-    ]
+        | ((df["c_size"] >= 76) & (df["c_size"] <= 85))
+        | ((df["c_size"] >= 116) & (df["c_size"] <= 125))
+    ]  # This dataframe holds the discontinuity samples in the chart
+
+    regressors = ["classize", "avgverb", "avgmath"]
+    for i in range(len(regressors)):
+        print("FULL DATASET")
+        print(mmoulton(df, regressors[i], ["func1", "tipuach"], "schlcode"))
+        print(mmoulton(df, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
+        print("Discontinuity dataset")
+        print(mmoulton(disc, regressors[i], ["func1", "tipuach"], "schlcode"))
+        print(mmoulton(disc, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
+
+
+def calc_tableIV(data):
+    """
+    Computes table IV and V
+    """
+    df = process_data(data)
+    df = df[df["avgverb"].notna()]
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
+    df["func1"] = func1  # predicted class sizes
+    disc = df[
+        ((df["c_size"] >= 36) & (df["c_size"] <= 45))
+        | ((df["c_size"] >= 76) & (df["c_size"] <= 85))
+        | ((df["c_size"] >= 116) & (df["c_size"] <= 125))
+    ]
+    df["c_size2"] = df["c_size"] ** 2 / 100
+    df["trend"] = df["c_size"] * 1.0
+    df.loc[df["c_size"] > 160, "trend"] = np.nan
+    mask1 = (df["c_size"] >= 41) & (df["c_size"] <= 80)
+    mask2 = (df["c_size"] >= 81) & (df["c_size"] <= 120)
+    mask3 = (df["c_size"] >= 121) & (df["c_size"] <= 160)
+    df.loc[mask1, "trend"] = 20 + df.loc[mask1, "c_size"] / 2
+    df.loc[mask2, "trend"] = (100 / 3) + df.loc[mask2, "c_size"] / 3
+    df.loc[mask3, "trend"] = (130 / 3) + df.loc[mask3, "c_size"] / 4
+    print((df["c_size"] > 160).sum())
+    outputs = ["avgverb", "avgmath"]
+    for i in range(len(outputs)):
+        print("FULL DATASET")
+        print(
+            mmoulton(df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
+        )
+        print(
+            mmoulton(
+                df,
+                outputs[i],
+                ["tipuach", "c_size"],
+                "schlcode",
+                ["classize"],
+                ["func1"],
+            )
+        )
+        print(
+            mmoulton(
+                df,
+                outputs[i],
+                ["tipuach", "c_size", "c_size2"],
+                "schlcode",
+                ["classize"],
+                ["func1"],
+            )
+        )
+        print(mmoulton(df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"]))
+        print("DISCONTINUITY")
+        print(
+            mmoulton(disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
+        )
+        print(
+            mmoulton(
+                disc,
+                outputs[i],
+                ["tipuach", "c_size"],
+                "schlcode",
+                ["classize"],
+                ["func1"],
+            )
+        )
+
+
+data = pd.read_stata("data/final5.dta")
+# calc_table3(data)
+calc_tableIV(data)
