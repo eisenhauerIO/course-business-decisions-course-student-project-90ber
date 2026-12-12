@@ -16,7 +16,7 @@ def rule_plot(data: pd.DataFrame):
 
 # Predicted vs average
 
-data = pd.read_stata("data/final5.dta")
+"""data = pd.read_stata("data/final5.dta")
 func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
 data.loc[data["avgverb"] > 100, "avgverb"] -= 100
 data.loc[data["avgmath"] > 100, "avgverb"] -= 100
@@ -29,3 +29,4 @@ df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
 sns.lineplot(df, x="c_size", y=func2)
 # sns.lineplot(df,x="c_size",y="avgverb")
 plt.show()
+"""
