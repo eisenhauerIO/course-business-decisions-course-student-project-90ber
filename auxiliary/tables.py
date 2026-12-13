@@ -214,9 +214,7 @@ def mmoulton(
 
 def process_data(data: pd.DataFrame)->pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
-    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
-    data.loc[data["avgverb"] > 100, "avgverb"] -= 100
-    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
+    data.loc[data["avgmath"] > 100, "avgmath"] -= 100
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
     func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
     data.loc[data["verbsize"] == 0, "avgverb"] = pd.NA
@@ -225,6 +223,8 @@ def process_data(data: pd.DataFrame)->pd.DataFrame:
     data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
     df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
     df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)] #restrict to Jewish public schools (c_leom=1) and <3 excludes independent/religious schools
+    df = df[df["avgverb"].notna()]
+    print(len(df[df["avgverb"].notna()]))
     return df
 
 # Table 2 code
@@ -233,9 +233,6 @@ def calc_table_2(data: pd.DataFrame):
     filters through the data and prints out the summary of basic OLS
     """
     df = process_data(data)
-    print(data["avgmath"].sum())
-    print(data["avgverb"].sum())
-    print(df.describe())
     print("TABLE RESULT SUMMARY")
     print(mmoulton(df, "avgverb", ["classize"], clu_col="schlcode"))
     print(mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode"))
@@ -334,4 +331,3 @@ def calc_tableIV(data):
                 ["func1"],
             )
         )
-
