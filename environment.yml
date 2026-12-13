@@ -12,6 +12,7 @@ dependencies:
   - scipy>=1.14
   - statsmodels>=0.14
   - networkx>=3.0
+  - linearmodels>=7.1
   # Development tools
   - jupyterlab
   - ipykernel
