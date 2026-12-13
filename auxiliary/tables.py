@@ -155,35 +155,47 @@ def mmoulton(
     # ---------------------------------------------------------
     # STEP 2: ICC of Residuals (rho_e)
     # ---------------------------------------------------------
-    rho_e = _compute_icc(res, clusters, denom_pairs, var_v) #overall correlation
+    rho_e = _compute_icc(res, clusters, denom_pairs, var_v)  # overall correlation
 
     # ---------------------------------------------------------
     # STEP 3: ICC of Partialled-Out Regressors (rho_x) & Adjustment
     # ---------------------------------------------------------
-    slope_cols = list(X_step3.columns) #is dataset columns
+    slope_cols = list(X_step3.columns)  # is dataset columns
     moulton_factors = {}
     rho_x_dict = {}
 
     for idx, target_col in enumerate(slope_cols):
         other_cols = [c for c in slope_cols if c != target_col]
-        X_other = X_step3[other_cols].copy() #all columns EXCEPT target column
+        X_other = X_step3[other_cols].copy()  # all columns EXCEPT target column
         X_other["_cons"] = 1.0
 
         # Partial out other X variables
-        aux_mod = sm.OLS(X_step3[target_col], X_other).fit() #Fit an OLS
-        res_x = aux_mod.resid.to_numpy() #Calculate the residuals without that column
+        aux_mod = sm.OLS(X_step3[target_col], X_other).fit()  # Fit an OLS
+        res_x = aux_mod.resid.to_numpy()  # Calculate the residuals without that column
 
         # Matches Stata line: local var_v`i' = r(sum) / (r(N) - `kr' - 1)
-        var_vx = np.sum(res_x**2) / (N - kr - 1) #Calculate the variance for that regressor
+        var_vx = np.sum(res_x**2) / (
+            N - kr - 1
+        )  # Calculate the variance for that regressor
 
-        rho_x = _compute_icc(res_x, clusters, denom_pairs, var_vx) #compute the interlaced correlation
-        m_factor = np.sqrt(1.0 + size_factor * rho_e * rho_x) #moulton factor for Standard errors
+        rho_x = _compute_icc(
+            res_x, clusters, denom_pairs, var_vx
+        )  # compute the interlaced correlation
+        m_factor = np.sqrt(
+            1.0 + size_factor * rho_e * rho_x
+        )  # moulton factor for Standard errors
 
-        rho_x_dict[target_col] = rho_x #keep track of which variable has correlation coeff
-        moulton_factors[target_col] = m_factor#Put it in a matrix for storing the standard error adjustments
+        rho_x_dict[target_col] = (
+            rho_x  # keep track of which variable has correlation coeff
+        )
+        moulton_factors[target_col] = (
+            m_factor  # Put it in a matrix for storing the standard error adjustments
+        )
 
         # Update diagonal of variance-covariance matrix
-        cov_mat[idx, idx] *= m_factor**2 #Apply moulton factor to variance matrix that gives variance
+        cov_mat[idx, idx] *= (
+            m_factor**2
+        )  # Apply moulton factor to variance matrix that gives variance
 
     # Constant term adjustment (rho_x = 1 for intercept, stored in final slot kr - 1)
     m_factor_cons = np.sqrt(1.0 + size_factor * rho_e * 1.0)
@@ -212,7 +224,7 @@ def mmoulton(
     }
 
 
-def process_data(data: pd.DataFrame)->pd.DataFrame:
+def process_data(data: pd.DataFrame) -> pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
     data.loc[data["avgmath"] > 100, "avgmath"] -= 100
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
@@ -222,10 +234,13 @@ def process_data(data: pd.DataFrame)->pd.DataFrame:
     data.loc[data["mathsize"] == 0, "avgmath"] = pd.NA
     data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
     df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
-    df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)] #restrict to Jewish public schools (c_leom=1) and <3 excludes independent/religious schools
+    df = df[
+        (df["c_leom"] == 1) & (df["c_pik"] < 3)
+    ]  # restrict to Jewish public schools (c_leom=1) and <3 excludes independent/religious schools
     df = df[df["avgverb"].notna()]
     print(len(df[df["avgverb"].notna()]))
     return df
+
 
 # Table 2 code
 def calc_table_2(data: pd.DataFrame):
