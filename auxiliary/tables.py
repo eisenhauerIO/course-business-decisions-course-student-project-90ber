@@ -208,20 +208,21 @@ def mmoulton(
         {
             "Coef.": params.values,
             "Moulton SE": adjusted_se,
-            "t / z": params.values / adjusted_se,
-            "Moulton Factor": [moulton_factors[c] for c in params.index],
-            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
         },
         index=params.index,
     )
-
-    return {
-        "summary": summary_df,
-        "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
-        "rho_e": rho_e,
-        "nobs": N,
-        "n_clusters": len(cluster_counts),
-    }
+    return summary_df
+   # return {
+   #     "summary": summary_df,
+   #     "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
+   #     "rho_e": rho_e,
+   #     "nobs": N,
+   #     "n_clusters": len(cluster_counts),
+   # }
+   #Input below into parameters of making summary dataframe if you want more information
+   #"t / z": params.values / adjusted_se,
+   #            "Moulton Factor": [moulton_factors[c] for c in params.index],
+   #            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
 
 
 def process_data(data: pd.DataFrame) -> pd.DataFrame:
@@ -248,17 +249,20 @@ def calc_table_2(data: pd.DataFrame):
     filters through the data and prints out the summary of basic OLS
     """
     df = process_data(data)
+    
     print("TABLE RESULT SUMMARY")
-    print(mmoulton(df, "avgverb", ["classize"], clu_col="schlcode"))
-    print(mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode"))
-    print(
-        mmoulton(df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode")
-    )
-    print(mmoulton(df, "avgmath", ["classize"], clu_col="schlcode"))
-    print(mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode"))
-    print(
-        mmoulton(df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode")
-    )
+
+    reg1=mmoulton(df, "avgverb", ["classize"], clu_col="schlcode")
+    reg2=mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode")
+    reg3 = mmoulton(df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    reg4= mmoulton(df, "avgmath", ["classize"], clu_col="schlcode")
+    reg5=mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode")
+    reg6=mmoulton(df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    running_tab = pd.concat([reg1,reg2,reg3,reg4,reg5,reg6],axis=1)
+    col_names = ["read1","SE R1","read2","SE R2","read3","SE R3","math1","SE M1",
+                 "math2","SE M2","math3","SE M3"]
+    running_tab.columns=col_names
+    return running_tab
 
 
 def calc_table3(data: pd.DataFrame):
@@ -306,13 +310,14 @@ def calc_tableIV(data):
     df.loc[mask3, "trend"] = (130 / 3) + df.loc[mask3, "c_size"] / 4
     print((df["c_size"] > 160).sum())
     outputs = ["avgverb", "avgmath"]
+    parts = np.empty([12],dtype=pd.DataFrame)
+    index=-1
     for i in range(len(outputs)):
         print("FULL DATASET")
-        print(
-            mmoulton(df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
-        )
-        print(
-            mmoulton(
+        index+=1
+        parts[index]=mmoulton(df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
+        index+=1
+        parts[index]=mmoulton(
                 df,
                 outputs[i],
                 ["tipuach", "c_size"],
@@ -320,9 +325,8 @@ def calc_tableIV(data):
                 ["classize"],
                 ["func1"],
             )
-        )
-        print(
-            mmoulton(
+        index+=1
+        parts[index]=mmoulton(
                 df,
                 outputs[i],
                 ["tipuach", "c_size", "c_size2"],
@@ -330,14 +334,13 @@ def calc_tableIV(data):
                 ["classize"],
                 ["func1"],
             )
-        )
-        print(mmoulton(df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"]))
+        index+=1
+        parts[index]=mmoulton(df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"])
         print("DISCONTINUITY")
-        print(
-            mmoulton(disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
-        )
-        print(
-            mmoulton(
+        index+=1
+        parts[index]=mmoulton(disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])  
+        index+=1
+        parts[index]=mmoulton(
                 disc,
                 outputs[i],
                 ["tipuach", "c_size"],
@@ -345,4 +348,8 @@ def calc_tableIV(data):
                 ["classize"],
                 ["func1"],
             )
-        )
+    tableIV = pd.concat(parts,axis=1)
+    cols = ["RF1","SER1","RF2","SER2","RF3","SER3","RF4","SER4","RD5","SERD5","RD6","SERD6",
+            "MF1","SEM1","MF2","SEM2","MF3","SEM3","MF4","SEM4","MD5","SEMD5","MD6","SEMD6"]
+    tableIV.columns = cols
+    return tableIV
