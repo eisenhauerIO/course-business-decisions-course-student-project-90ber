@@ -293,15 +293,17 @@ def calc_table3(data: pd.DataFrame):
         | ((df["c_size"] >= 76) & (df["c_size"] <= 85))
         | ((df["c_size"] >= 116) & (df["c_size"] <= 125))
     ]  # This dataframe holds the discontinuity samples in the chart
-
+    empty=[]
     regressors = ["classize", "avgverb", "avgmath"]
     for i in range(len(regressors)):
         print("FULL DATASET")
-        print(mmoulton(df, regressors[i], ["func1", "tipuach"], "schlcode"))
-        print(mmoulton(df, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
+        empty.append(mmoulton(df, regressors[i], ["func1", "tipuach"], "schlcode"))
+        empty.append(mmoulton(df, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
         print("Discontinuity dataset")
-        print(mmoulton(disc, regressors[i], ["func1", "tipuach"], "schlcode"))
-        print(mmoulton(disc, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
+        empty.append(mmoulton(disc, regressors[i], ["func1", "tipuach"], "schlcode"))
+        empty.append(mmoulton(disc, regressors[i], ["func1", "tipuach", "c_size"], "schlcode"))
+    tableIII = pd.concat(empty,axis=1)
+    return tableIII
 
 
 def calc_tableIV(data):
