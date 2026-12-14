@@ -4,7 +4,6 @@
 # import statsmodels.regression.linear_model
 # import numpy as np
 # from linearmodels.iv import IV2SLS
-# AI Agent's translation of the stata code
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -156,35 +155,47 @@ def mmoulton(
     # ---------------------------------------------------------
     # STEP 2: ICC of Residuals (rho_e)
     # ---------------------------------------------------------
-    rho_e = _compute_icc(res, clusters, denom_pairs, var_v)
+    rho_e = _compute_icc(res, clusters, denom_pairs, var_v)  # overall correlation
 
     # ---------------------------------------------------------
     # STEP 3: ICC of Partialled-Out Regressors (rho_x) & Adjustment
     # ---------------------------------------------------------
-    slope_cols = list(X_step3.columns)
+    slope_cols = list(X_step3.columns)  # is dataset columns
     moulton_factors = {}
     rho_x_dict = {}
 
     for idx, target_col in enumerate(slope_cols):
         other_cols = [c for c in slope_cols if c != target_col]
-        X_other = X_step3[other_cols].copy()
+        X_other = X_step3[other_cols].copy()  # all columns EXCEPT target column
         X_other["_cons"] = 1.0
 
         # Partial out other X variables
-        aux_mod = sm.OLS(X_step3[target_col], X_other).fit()
-        res_x = aux_mod.resid.to_numpy()
+        aux_mod = sm.OLS(X_step3[target_col], X_other).fit()  # Fit an OLS
+        res_x = aux_mod.resid.to_numpy()  # Calculate the residuals without that column
 
         # Matches Stata line: local var_v`i' = r(sum) / (r(N) - `kr' - 1)
-        var_vx = np.sum(res_x**2) / (N - kr - 1)
+        var_vx = np.sum(res_x**2) / (
+            N - kr - 1
+        )  # Calculate the variance for that regressor
 
-        rho_x = _compute_icc(res_x, clusters, denom_pairs, var_vx)
-        m_factor = np.sqrt(1.0 + size_factor * rho_e * rho_x)
+        rho_x = _compute_icc(
+            res_x, clusters, denom_pairs, var_vx
+        )  # compute the interlaced correlation
+        m_factor = np.sqrt(
+            1.0 + size_factor * rho_e * rho_x
+        )  # moulton factor for Standard errors
 
-        rho_x_dict[target_col] = rho_x
-        moulton_factors[target_col] = m_factor
+        rho_x_dict[target_col] = (
+            rho_x  # keep track of which variable has correlation coeff
+        )
+        moulton_factors[target_col] = (
+            m_factor  # Put it in a matrix for storing the standard error adjustments
+        )
 
         # Update diagonal of variance-covariance matrix
-        cov_mat[idx, idx] *= m_factor**2
+        cov_mat[idx, idx] *= (
+            m_factor**2
+        )  # Apply moulton factor to variance matrix that gives variance
 
     # Constant term adjustment (rho_x = 1 for intercept, stored in final slot kr - 1)
     m_factor_cons = np.sqrt(1.0 + size_factor * rho_e * 1.0)
@@ -197,27 +208,28 @@ def mmoulton(
         {
             "Coef.": params.values,
             "Moulton SE": adjusted_se,
-            "t / z": params.values / adjusted_se,
-            "Moulton Factor": [moulton_factors[c] for c in params.index],
-            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
         },
         index=params.index,
     )
-
-    return {
-        "summary": summary_df,
-        "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
-        "rho_e": rho_e,
-        "nobs": N,
-        "n_clusters": len(cluster_counts),
-    }
+    return summary_df
 
 
-def process_data(data: pd.DataFrame):
+# return {
+#     "summary": summary_df,
+#     "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
+#     "rho_e": rho_e,
+#     "nobs": N,
+#     "n_clusters": len(cluster_counts),
+# }
+# Input below into parameters of making summary dataframe if you want more information
+# "t / z": params.values / adjusted_se,
+#            "Moulton Factor": [moulton_factors[c] for c in params.index],
+#            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
+
+
+def process_data(data: pd.DataFrame) -> pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
-    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
-    data.loc[data["avgverb"] > 100, "avgverb"] -= 100
-    data.loc[data["avgmath"] > 100, "avgverb"] -= 100
+    data.loc[data["avgmath"] > 100, "avgmath"] -= 100
     func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
     func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
     data.loc[data["verbsize"] == 0, "avgverb"] = pd.NA
@@ -225,7 +237,11 @@ def process_data(data: pd.DataFrame):
     data.loc[data["mathsize"] == 0, "avgmath"] = pd.NA
     data.loc[data["mathsize"] == 0, "passmath"] = pd.NA
     df = data[(data["classize"] > 1) & (data["classize"] < 45) & (data["c_size"] > 5)]
-    df = df[(df["c_leom"] == 1) & (df["c_pik"] < 3)]
+    df = df[
+        (df["c_leom"] == 1) & (df["c_pik"] < 3)
+    ]  # restrict to Jewish public schools (c_leom=1) and <3 excludes independent/religious schools
+    df = df[df["avgverb"].notna()]
+    print(len(df[df["avgverb"].notna()]))
     return df
 
 
@@ -235,20 +251,36 @@ def calc_table_2(data: pd.DataFrame):
     filters through the data and prints out the summary of basic OLS
     """
     df = process_data(data)
-    print(data["avgmath"].sum())
-    print(data["avgverb"].sum())
-    print(df.describe())
+
     print("TABLE RESULT SUMMARY")
-    print(mmoulton(df, "avgverb", ["classize"], clu_col="schlcode"))
-    print(mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode"))
-    print(
-        mmoulton(df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+
+    reg1 = mmoulton(df, "avgverb", ["classize"], clu_col="schlcode")
+    reg2 = mmoulton(df, "avgverb", ["classize", "tipuach"], clu_col="schlcode")
+    reg3 = mmoulton(
+        df, "avgverb", ["classize", "tipuach", "c_size"], clu_col="schlcode"
     )
-    print(mmoulton(df, "avgmath", ["classize"], clu_col="schlcode"))
-    print(mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode"))
-    print(
-        mmoulton(df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode")
+    reg4 = mmoulton(df, "avgmath", ["classize"], clu_col="schlcode")
+    reg5 = mmoulton(df, "avgmath", ["classize", "tipuach"], clu_col="schlcode")
+    reg6 = mmoulton(
+        df, "avgmath", ["classize", "tipuach", "c_size"], clu_col="schlcode"
     )
+    running_tab = pd.concat([reg1, reg2, reg3, reg4, reg5, reg6], axis=1)
+    col_names = [
+        "read1",
+        "SE R1",
+        "read2",
+        "SE R2",
+        "read3",
+        "SE R3",
+        "math1",
+        "SE M1",
+        "math2",
+        "SE M2",
+        "math3",
+        "SE M3",
+    ]
+    running_tab.columns = col_names
+    return running_tab
 
 
 def calc_table3(data: pd.DataFrame):
@@ -296,48 +328,76 @@ def calc_tableIV(data):
     df.loc[mask3, "trend"] = (130 / 3) + df.loc[mask3, "c_size"] / 4
     print((df["c_size"] > 160).sum())
     outputs = ["avgverb", "avgmath"]
+    parts = np.empty([12], dtype=pd.DataFrame)
+    index = -1
     for i in range(len(outputs)):
         print("FULL DATASET")
-        print(
-            mmoulton(df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
+        index += 1
+        parts[index] = mmoulton(
+            df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"]
         )
-        print(
-            mmoulton(
-                df,
-                outputs[i],
-                ["tipuach", "c_size"],
-                "schlcode",
-                ["classize"],
-                ["func1"],
-            )
+        index += 1
+        parts[index] = mmoulton(
+            df,
+            outputs[i],
+            ["tipuach", "c_size"],
+            "schlcode",
+            ["classize"],
+            ["func1"],
         )
-        print(
-            mmoulton(
-                df,
-                outputs[i],
-                ["tipuach", "c_size", "c_size2"],
-                "schlcode",
-                ["classize"],
-                ["func1"],
-            )
+        index += 1
+        parts[index] = mmoulton(
+            df,
+            outputs[i],
+            ["tipuach", "c_size", "c_size2"],
+            "schlcode",
+            ["classize"],
+            ["func1"],
         )
-        print(mmoulton(df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"]))
+        index += 1
+        parts[index] = mmoulton(
+            df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"]
+        )
         print("DISCONTINUITY")
-        print(
-            mmoulton(disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"])
+        index += 1
+        parts[index] = mmoulton(
+            disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"]
         )
-        print(
-            mmoulton(
-                disc,
-                outputs[i],
-                ["tipuach", "c_size"],
-                "schlcode",
-                ["classize"],
-                ["func1"],
-            )
+        index += 1
+        parts[index] = mmoulton(
+            disc,
+            outputs[i],
+            ["tipuach", "c_size"],
+            "schlcode",
+            ["classize"],
+            ["func1"],
         )
-
-
-data = pd.read_stata("data/final5.dta")
-# calc_table3(data)
-calc_tableIV(data)
+    tableIV = pd.concat(parts, axis=1)
+    cols = [
+        "RF1",
+        "SER1",
+        "RF2",
+        "SER2",
+        "RF3",
+        "SER3",
+        "RF4",
+        "SER4",
+        "RD5",
+        "SERD5",
+        "RD6",
+        "SERD6",
+        "MF1",
+        "SEM1",
+        "MF2",
+        "SEM2",
+        "MF3",
+        "SEM3",
+        "MF4",
+        "SEM4",
+        "MD5",
+        "SEMD5",
+        "MD6",
+        "SEMD6",
+    ]
+    tableIV.columns = cols
+    return tableIV
