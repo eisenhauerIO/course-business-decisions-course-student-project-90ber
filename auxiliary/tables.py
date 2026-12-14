@@ -317,7 +317,7 @@ def calc_tableIV(data):
         | ((df["c_size"] >= 76) & (df["c_size"] <= 85))
         | ((df["c_size"] >= 116) & (df["c_size"] <= 125))
     ]
-    df["c_size2"] = df["c_size"] ** 2 / 100
+    df["c_size2"] = (df["c_size"].astype(int) ** 2) / 100
     df["trend"] = df["c_size"] * 1.0
     df.loc[df["c_size"] > 160, "trend"] = np.nan
     mask1 = (df["c_size"] >= 41) & (df["c_size"] <= 80)
