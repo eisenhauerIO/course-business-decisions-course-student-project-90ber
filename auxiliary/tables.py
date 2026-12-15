@@ -186,8 +186,6 @@ def mmoulton(
 def process_data(data: pd.DataFrame) -> pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
     data.loc[data["avgmath"] > 100, "avgmath"] -= 100
-    func1 = data.loc[:, "c_size"] / (((data.loc[:, "c_size"] - 1) / 40).astype(int) + 1)
-    func2 = data["cohsize"] / ((data["cohsize"] / 40).astype(int) + 1)
     data.loc[data["verbsize"] == 0, "avgverb"] = pd.NA
     data.loc[data["verbsize"] == 0, "passverb"] = pd.NA
     data.loc[data["mathsize"] == 0, "avgmath"] = pd.NA
