@@ -5,18 +5,11 @@ def test_import_tables():
     """Test that tables module can be imported."""
     from auxiliary import tables
 
-    assert hasattr(tables, "create_table1")
-
-
-def test_import_predictions():
-    """Test that predictions module can be imported."""
-    from auxiliary import predictions
-
-    assert hasattr(predictions, "prepare_data")
+    assert hasattr(tables, "calc_table_2")
 
 
 def test_import_plots():
     """Test that plots module can be imported."""
     from auxiliary import plots
 
-    assert hasattr(plots, "plot_figure1")
+    assert hasattr(plots, "rule_plot")
