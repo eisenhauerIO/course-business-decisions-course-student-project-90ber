@@ -8,36 +8,6 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from linearmodels.iv import IV2SLS
-
-
-def mmoulton_in_progress(df, y, X, cluster, is_2sls):
-    # TODO:Rewrite mmoulton in your own words
-    if not is_2sls:
-        # Step 0, here we run OLS like normal
-        allcols = np.append(X, [y, cluster])
-        data = df.loc[:, allcols]
-        data = data.dropna()
-        num = len(data)
-        covariates1 = data[X]
-        outcome = data[y]
-        covariates2 = sm.add_constant(data[X])
-        results = sm.OLS(outcome, covariates2).fit()
-        est_parm = results.params  # the coefficients
-        resid = results.resid  # residuals
-        covs = results.cov_params()
-        num_vars = len(X) + 1  # this one is the intercept term
-        var_res = np.sum(resid**2) / (num - num_vars)
-        # Step 1, getting the multiplier,
-        group_num = data.groupby(cluster).size()  # gets the size of each cluster
-        n_bar = group_num.mean()
-        var_n = group_num.var()
-        tao = 1 + (var_n / n_bar + n_bar - 1)  # The multiplier
-
-        # Step 2, ICC
-
-        s = resid.groupby(data[cluster]).sum()
-
-
 def _compute_icc(
     values: np.ndarray, clusters: np.ndarray, denom_pairs: float, variance: float
 ) -> float:
@@ -213,20 +183,6 @@ def mmoulton(
     )
     return summary_df
 
-
-# return {
-#     "summary": summary_df,
-#     "cov_matrix": pd.DataFrame(cov_mat, index=params.index, columns=params.index),
-#     "rho_e": rho_e,
-#     "nobs": N,
-#     "n_clusters": len(cluster_counts),
-# }
-# Input below into parameters of making summary dataframe if you want more information
-# "t / z": params.values / adjusted_se,
-#            "Moulton Factor": [moulton_factors[c] for c in params.index],
-#            "rho_x": [rho_x_dict.get(c, 1.0) for c in params.index],
-
-
 def process_data(data: pd.DataFrame) -> pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
     data.loc[data["avgmath"] > 100, "avgmath"] -= 100
@@ -296,12 +252,10 @@ def calc_table3(data: pd.DataFrame):
     empty = []
     regressors = ["classize", "avgverb", "avgmath"]
     for i in range(len(regressors)):
-        print("FULL DATASET")
         empty.append(mmoulton(df, regressors[i], ["func1", "tipuach"], "schlcode"))
         empty.append(
             mmoulton(df, regressors[i], ["func1", "tipuach", "c_size"], "schlcode")
         )
-        print("Discontinuity dataset")
         empty.append(mmoulton(disc, regressors[i], ["func1", "tipuach"], "schlcode"))
         empty.append(
             mmoulton(disc, regressors[i], ["func1", "tipuach", "c_size"], "schlcode")
@@ -332,7 +286,6 @@ def calc_tableIV(data):
     df.loc[mask1, "trend"] = 20 + df.loc[mask1, "c_size"] / 2
     df.loc[mask2, "trend"] = (100 / 3) + df.loc[mask2, "c_size"] / 3
     df.loc[mask3, "trend"] = (130 / 3) + df.loc[mask3, "c_size"] / 4
-    print((df["c_size"] > 160).sum())
     outputs = ["avgverb", "avgmath"]
     parts = np.empty([12], dtype=pd.DataFrame)
     index = -1
