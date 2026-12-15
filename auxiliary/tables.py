@@ -195,7 +195,6 @@ def process_data(data: pd.DataFrame) -> pd.DataFrame:
         (df["c_leom"] == 1) & (df["c_pik"] < 3)
     ]  # restrict to Jewish public schools (c_leom=1) and <3 excludes independent/religious schools
     df = df[df["avgverb"].notna()]
-    print(len(df[df["avgverb"].notna()]))
     return df
 
 
@@ -288,7 +287,6 @@ def calc_tableIV(data):
     parts = np.empty([12], dtype=pd.DataFrame)
     index = -1
     for i in range(len(outputs)):
-        print("FULL DATASET")
         index += 1
         parts[index] = mmoulton(
             df, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"]
@@ -315,7 +313,6 @@ def calc_tableIV(data):
         parts[index] = mmoulton(
             df, outputs[i], ["trend"], "schlcode", ["classize"], ["func1"]
         )
-        print("DISCONTINUITY")
         index += 1
         parts[index] = mmoulton(
             disc, outputs[i], ["tipuach"], "schlcode", ["classize"], ["func1"]
