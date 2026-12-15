@@ -1,0 +1,31 @@
+{
+  "name": "python_abi",
+  "version": "3.15",
+  "build": "5_cp315",
+  "build_number": 5,
+  "channel": "https://repo.anaconda.com/pkgs/main/win-64",
+  "subdir": "win-64",
+  "fn": "python_abi-3.15-5_cp315.conda",
+  "md5": "4b7c55149b584f7a1ba518010daca732",
+  "url": "https://repo.anaconda.com/pkgs/main/win-64/python_abi-3.15-5_cp315.conda",
+  "sha256": "8fdb2f5c61acd2e93e2a6e430ec677849c7e57d45d60172c8ff395f0af7e679a",
+  "depends": [],
+  "constrains": [
+    "python 3.15.* *_cp315"
+  ],
+  "license": "BSD-3-Clause",
+  "timestamp": 1790773344000,
+  "size": 5456,
+  "requested_spec": "None",
+  "package_tarball_full_path": "C:\\Users\\Dawso\\anaconda3\\pkgs\\python_abi-3.15-5_cp315.conda",
+  "extracted_package_dir": "C:\\Users\\Dawso\\anaconda3\\pkgs\\python_abi-3.15-5_cp315",
+  "files": [],
+  "paths_data": {
+    "paths_version": 1,
+    "paths": []
+  },
+  "link": {
+    "source": "C:\\Users\\Dawso\\anaconda3\\pkgs\\python_abi-3.15-5_cp315",
+    "type": 1
+  }
+}

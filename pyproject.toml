@@ -1,7 +1,7 @@
 [project]
 name = "student-project"
 version = "0.1.0"
-description = "Replication of Angrist and Lavy  (1999). Using Maimonides' rule to estimate the effect of class size on scholastic achievement"
+description = "Replication of Lindo et al. (2010) - Academic Probation RDD Analysis"
 requires-python = ">=3.11"
 
 [tool.ruff]
