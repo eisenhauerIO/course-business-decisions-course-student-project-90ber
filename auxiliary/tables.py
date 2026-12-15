@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from linearmodels.iv import IV2SLS
+
+
 def _compute_icc(
     values: np.ndarray, clusters: np.ndarray, denom_pairs: float, variance: float
 ) -> float:
@@ -182,6 +184,7 @@ def mmoulton(
         index=params.index,
     )
     return summary_df
+
 
 def process_data(data: pd.DataFrame) -> pd.DataFrame:
     data.loc[data["avgverb"] > 100, "avgverb"] -= 100
